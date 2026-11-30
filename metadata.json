@@ -1,0 +1,6 @@
+{
+  "name": "StorePilot — Modular WooCommerce Platform",
+  "description": "Modular WordPress & WooCommerce business management dashboard with Phase 1 Telegram Store Automation, interactive Persian RTL preview, and downloadable WordPress plugin packages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
