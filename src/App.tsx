@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Calendar,
+  ClipboardCheck,
   Download,
   LayoutDashboard,
   Menu,
@@ -9,25 +10,47 @@ import {
   Package,
   Send,
   Settings,
+  ShieldAlert,
   X,
 } from 'lucide-react';
+import { ActionCenterView } from './components/ActionCenterView';
 import { ActivityLogView } from './components/ActivityLogView';
+import { CatalogCheckerView } from './components/CatalogCheckerView';
 import { GlobalSettingsView } from './components/GlobalSettingsView';
 import { ModuleFallbackView } from './components/ModuleFallbackView';
 import { OverviewView } from './components/OverviewView';
 import { PluginPackagesView } from './components/PluginPackagesView';
 import { TelegramModuleView } from './components/TelegramModuleView';
 import type {
+  ActionCenterStoreState,
   ActiveTab,
   ActivityLogEntry,
   ActivityStatus,
+  CatalogCheckerSettings,
+  CatalogProduct,
+  CatalogScanState,
   CoreSettingsState,
+  IssueStatus,
   ModuleId,
   ModuleLifecycleState,
   ModuleRecord,
   TelegramEventKey,
   TelegramSettingsState,
 } from './types/storepilot';
+import {
+  DEFAULT_ACTION_CENTER_SETTINGS,
+  bulkTransitionIssues,
+  countIssueStats,
+  createInitialActionCenterState,
+  transitionIssueStatus,
+} from './utils/actionCenterEngine';
+import {
+  DEFAULT_CATALOG_CHECKER_SETTINGS,
+  INITIAL_CATALOG_PRODUCTS,
+  checkSingleProductAndSync,
+  createInitialScanState,
+  executeCatalogScanBatch,
+} from './utils/catalogCheckerEngine';
 import {
   buildPersianTelegramPreview,
   formatNowStamp,
@@ -36,10 +59,25 @@ import {
 
 const INITIAL_MODULES: ModuleRecord[] = [
   {
+    id: 'catalog_checker',
+    name: 'بررسی سلامت محصولات',
+    navLabel: 'بررسی سلامت محصولات',
+    description:
+      'محصولات دارای تصویر ناقص، قیمت نامعتبر، موجودی ناسازگار، کد کالای تکراری یا نقص تنوع را شناسایی و در مرکز اقدامات گزارش کنید.',
+    pluginSlug: 'storepilot-catalog-checker',
+    pluginFile: 'storepilot-catalog-checker/storepilot-catalog-checker.php',
+    version: '1.0.0',
+    minCoreVersion: '1.1.0',
+    isComingSoon: false,
+    requiresWc: true,
+    state: 'active',
+  },
+  {
     id: 'telegram',
     name: 'اتوماسیون تلگرام فروشگاه',
     navLabel: 'اتصال به تلگرام',
-    description: 'سفارش‌ها، پرداخت‌ها و هشدارهای موجودی فروشگاه را به‌صورت فوری در تلگرام دریافت کنید.',
+    description:
+      'سفارش‌ها، پرداخت‌ها و هشدارهای موجودی فروشگاه را به‌صورت فوری در تلگرام دریافت کنید.',
     pluginSlug: 'storepilot-telegram',
     pluginFile: 'storepilot-telegram/storepilot-telegram.php',
     version: '1.0.0',
@@ -52,7 +90,8 @@ const INITIAL_MODULES: ModuleRecord[] = [
     id: 'content',
     name: 'استودیو محتوا',
     navLabel: 'استودیو محتوا',
-    description: 'تقویم محتوای شبکه‌های اجتماعی را برنامه‌ریزی کنید و ایده‌های آماده انتشار بسازید.',
+    description:
+      'تقویم محتوای شبکه‌های اجتماعی را برنامه‌ریزی کنید و ایده‌های آماده انتشار بسازید.',
     pluginSlug: 'storepilot-content',
     pluginFile: 'storepilot-content/storepilot-content.php',
     version: '0.1.0',
@@ -65,7 +104,8 @@ const INITIAL_MODULES: ModuleRecord[] = [
     id: 'ai_assistant',
     name: 'دستیار هوشمند مشتریان',
     navLabel: 'دستیار هوشمند',
-    description: 'به مشتریان کمک کنید سریع‌تر محصولات مناسب را پیدا کنند و پاسخ سوالات خود را بگیرند.',
+    description:
+      'به مشتریان کمک کنید سریع‌تر محصولات مناسب را پیدا کنند و پاسخ سوالات خود را بگیرند.',
     pluginSlug: 'storepilot-ai-assistant',
     pluginFile: 'storepilot-ai-assistant/storepilot-ai-assistant.php',
     version: '0.1.0',
@@ -83,6 +123,7 @@ const INITIAL_CORE_SETTINGS: CoreSettingsState = {
   showWcNotice: true,
   wcActive: true,
   hposEnabled: true,
+  actionCenter: DEFAULT_ACTION_CENTER_SETTINGS,
 };
 
 const INITIAL_TELEGRAM_SETTINGS: TelegramSettingsState = {
@@ -106,7 +147,36 @@ const INITIAL_TELEGRAM_SETTINGS: TelegramSettingsState = {
   },
 };
 
+function bootstrapInitialCatalogAndActionCenter(): {
+  actionCenter: ActionCenterStoreState;
+  scanState: CatalogScanState;
+} {
+  const now = new Date().toISOString();
+  const initialScan: CatalogScanState = {
+    ...createInitialScanState(INITIAL_CATALOG_PRODUCTS.length),
+    scanId: 'scan_initial',
+    status: 'queued',
+    startedAt: now,
+    updatedAt: now,
+  };
+
+  const result = executeCatalogScanBatch(
+    initialScan,
+    INITIAL_CATALOG_PRODUCTS,
+    createInitialActionCenterState(),
+    DEFAULT_CATALOG_CHECKER_SETTINGS,
+    { now, actionCenterEnabled: true }
+  );
+
+  return {
+    actionCenter: result.actionCenterState,
+    scanState: result.scanState,
+  };
+}
+
 export default function App() {
+  const initialBootstrap = useMemo(() => bootstrapInitialCatalogAndActionCenter(), []);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>({ kind: 'overview' });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -115,21 +185,41 @@ export default function App() {
   const [telegramSettings, setTelegramSettings] =
     useState<TelegramSettingsState>(INITIAL_TELEGRAM_SETTINGS);
   const [logs, setLogs] = useState<ActivityLogEntry[]>([]);
-  const [banner, setBanner] = useState<{ type: 'success' | 'warning'; message: string } | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'warning'; message: string } | null>(
+    null
+  );
+
+  // Action Center + Catalog Checker State
+  const [actionCenter, setActionCenter] = useState<ActionCenterStoreState>(
+    initialBootstrap.actionCenter
+  );
+  const [catalogProducts, setCatalogProducts] =
+    useState<CatalogProduct[]>(INITIAL_CATALOG_PRODUCTS);
+  const [catalogSettings, setCatalogSettings] = useState<CatalogCheckerSettings>(
+    DEFAULT_CATALOG_CHECKER_SETTINGS
+  );
+  const [scanState, setScanState] = useState<CatalogScanState>(initialBootstrap.scanState);
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
 
   const nextLogIdRef = useRef(1);
   const dedupKeysRef = useRef<Set<string>>(new Set());
+
+  const issueStats = useMemo(
+    () => countIssueStats(actionCenter.issues),
+    [actionCenter.issues]
+  );
 
   const appendLog = (
     eventType: string,
     status: ActivityStatus,
     objectId: number | null,
     attempts: number,
-    errorSummary: string
+    errorSummary: string,
+    moduleId = 'telegram'
   ) => {
     const entry: ActivityLogEntry = {
       id: nextLogIdRef.current++,
-      moduleId: 'telegram',
+      moduleId,
       eventType,
       objectId,
       status,
@@ -150,10 +240,171 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  const handleActivateModule = (id: ModuleId) => {
-    setModules((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, state: 'active' } : m))
+  // Non-blocking multi-batch scan interval (steps smoothly so Pause / Resume / Cancel work live)
+  useEffect(() => {
+    if (scanState.status !== 'queued' && scanState.status !== 'running') {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      let nextAcState = actionCenter;
+      const stepRes = executeCatalogScanBatch(
+        scanState,
+        catalogProducts,
+        nextAcState,
+        catalogSettings,
+        {
+          actionCenterEnabled: coreSettings.actionCenter.enabled,
+          maxStepSize: 6,
+        }
+      );
+      nextAcState = stepRes.actionCenterState;
+      setActionCenter(nextAcState);
+      setScanState(stepRes.scanState);
+
+      if (stepRes.scanState.status === 'completed') {
+        appendLog(
+          'catalog_scan_completed',
+          'sent',
+          null,
+          1,
+          `${stepRes.scanState.scannedProducts} محصول بررسی شد (${stepRes.scanState.issuesDetected} مشکل شناسایی شد)`,
+          'catalog_checker'
+        );
+        showFlash(
+          'success',
+          `بررسی ${stepRes.scanState.scannedProducts} محصول با موفقیت تکمیل شد و نتایج در مرکز اقدامات به‌روزرسانی گردید.`
+        );
+      }
+    }, 320);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    scanState,
+    catalogProducts,
+    catalogSettings,
+    actionCenter,
+    coreSettings.actionCenter.enabled,
+  ]);
+
+  const handleStartScan = () => {
+    if (!coreSettings.wcActive) {
+      showFlash('warning', 'برای شروع بررسی محصولات ابتدا ووکامرس را فعال کنید.');
+      return;
+    }
+    if (scanState.status === 'queued' || scanState.status === 'running') {
+      return;
+    }
+    const now = new Date().toISOString();
+    setScanState({
+      ...createInitialScanState(catalogProducts.length),
+      scanId: `scan_${Date.now()}`,
+      status: 'queued',
+      startedAt: now,
+      updatedAt: now,
+    });
+    showFlash('success', 'بررسی دسته‌ای محصولات در صف پس‌زمینه قرار گرفت.');
+  };
+
+  const handlePauseScan = () => {
+    if (scanState.status !== 'queued' && scanState.status !== 'running') return;
+    setScanState((prev) => ({
+      ...prev,
+      status: 'paused',
+      updatedAt: new Date().toISOString(),
+    }));
+    showFlash('warning', 'بررسی محصولات موقتاً متوقف شد. هر زمان مایل بودید می‌توانید ادامه دهید.');
+  };
+
+  const handleResumeScan = () => {
+    if (scanState.status !== 'paused' && scanState.status !== 'failed') return;
+    setScanState((prev) => ({
+      ...prev,
+      status: 'queued',
+      lastError: '',
+      updatedAt: new Date().toISOString(),
+    }));
+    showFlash('success', 'ادامه بررسی از آخرین محصول بررسی‌شده آغاز شد.');
+  };
+
+  const handleCancelScan = () => {
+    setScanState((prev) => ({
+      ...prev,
+      status: 'cancelled',
+      finishedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+    showFlash('warning', 'بررسی محصولات لغو شد.');
+  };
+
+  const handleRecheckProduct = (productId: number, productsOverride?: CatalogProduct[]) => {
+    const list = productsOverride ?? catalogProducts;
+    const target = list.find((p) => p.id === productId);
+    if (!target) return;
+
+    const res = checkSingleProductAndSync(target, list, actionCenter, catalogSettings, {
+      actionCenterEnabled: coreSettings.actionCenter.enabled,
+    });
+    setActionCenter(res.actionCenterState);
+
+    if (res.issuesCount === 0) {
+      showFlash(
+        'success',
+        `محصول «${target.name}» بررسی شد و کاملاً سالم است (${res.resolvedCount} مورد قبلی به‌صورت خودکار بسته شد).`
+      );
+    } else {
+      showFlash(
+        'warning',
+        `محصول «${target.name}» بررسی شد: ${res.issuesCount} مشکل فعال و ${res.resolvedCount} مورد برطرف‌شده.`
+      );
+    }
+  };
+
+  const handleSaveProductEdits = (updatedProduct: CatalogProduct) => {
+    const nextList = catalogProducts.map((p) =>
+      p.id === updatedProduct.id ? { ...updatedProduct, updatedAt: new Date().toISOString() } : p
     );
+    setCatalogProducts(nextList);
+    // Simulate WooCommerce save_post_product hook triggering instant recheck & verified auto-resolution!
+    handleRecheckProduct(updatedProduct.id, nextList);
+  };
+
+  const handleEditProductFromAnywhere = (productId: number) => {
+    const ccMod = modules.find((m) => m.id === 'catalog_checker');
+    if (ccMod && ccMod.state === 'active') {
+      setEditingProductId(productId);
+      navigate({ kind: 'module', moduleId: 'catalog_checker' });
+    } else {
+      showFlash(
+        'warning',
+        'ماژول بررسی سلامت محصولات در حال حاضر فعال نیست؛ ابتدا آن را فعال کنید.'
+      );
+    }
+  };
+
+  const handleTransitionIssueStatus = (issueId: number, nextStatus: IssueStatus, note?: string) => {
+    const res = transitionIssueStatus(actionCenter, issueId, nextStatus, {
+      actor: 'مدیر فروشگاه',
+      note,
+    });
+    if (res.ok) {
+      setActionCenter(res.state);
+      showFlash('success', 'وضعیت مشکل در مرکز اقدامات به‌روزرسانی و در تاریخچه ثبت شد.');
+    }
+  };
+
+  const handleBulkTransitionIssues = (issueIds: number[], nextStatus: IssueStatus) => {
+    const res = bulkTransitionIssues(actionCenter, issueIds, nextStatus, {
+      actor: 'مدیر فروشگاه',
+    });
+    if (res.ok) {
+      setActionCenter(res.state);
+      showFlash('success', `وضعیت ${res.updatedCount} مورد انتخاب‌شده با موفقیت تغییر یافت.`);
+    }
+  };
+
+  const handleActivateModule = (id: ModuleId) => {
+    setModules((prev) => prev.map((m) => (m.id === id ? { ...m, state: 'active' } : m)));
     const target = modules.find((m) => m.id === id);
     showFlash('success', `افزونه «${target?.name ?? id}» با موفقیت در وردپرس فعال شد.`);
   };
@@ -162,16 +413,19 @@ export default function App() {
     setModules((prev) => prev.map((m) => (m.id === id ? { ...m, state } : m)));
   };
 
+  // --- Existing StorePilot Telegram Handlers (Unchanged & Fully Preserved) ---
   const handleTestConnection = async (): Promise<{ ok: boolean; message: string }> => {
     if (!telegramSettings.hasToken) {
-      const msg = 'ابتدا توکن ربات تلگرام را وارد و ذخیره کنید (یا گزینه شبیه‌سازی wp-config.php را فعال نمایید).';
+      const msg =
+        'ابتدا توکن ربات تلگرام را وارد و ذخیره کنید (یا گزینه شبیه‌سازی wp-config.php را فعال نمایید).';
       appendLog('test_connection', 'failed', null, 1, msg);
       return { ok: false, message: msg };
     }
 
     if (telegramSettings.useLiveTelegramApi) {
       if (!telegramSettings.liveBotToken) {
-        const msg = 'برای ارسال واقعی به Telegram Bot API، توکن واقعی BotFather را وارد و ذخیره کنید.';
+        const msg =
+          'برای ارسال واقعی به Telegram Bot API، توکن واقعی BotFather را وارد و ذخیره کنید.';
         appendLog('test_connection', 'failed', null, 1, msg);
         return { ok: false, message: msg };
       }
@@ -185,7 +439,11 @@ export default function App() {
             botToken: telegramSettings.liveBotToken,
           }),
         });
-        const data = (await res.json()) as { ok: boolean; botUsername?: string; error?: string };
+        const data = (await res.json()) as {
+          ok: boolean;
+          botUsername?: string;
+          error?: string;
+        };
         if (!data.ok) {
           const err = data.error || 'بررسی اتصال ناموفق بود.';
           setTelegramSettings((prev) => ({
@@ -212,7 +470,6 @@ export default function App() {
       }
     }
 
-    // Offline Simulation Path
     if (telegramSettings.simulateTransientError) {
       const err = 'خطای موقت شبکه (Timeout) در برقراری ارتباط با سرور تلگرام.';
       appendLog('test_connection', 'failed', null, 1, err);
@@ -231,7 +488,8 @@ export default function App() {
 
   const handleSendTestMessage = async (): Promise<{ ok: boolean; message: string }> => {
     if (!telegramSettings.hasToken || !telegramSettings.chatId.trim()) {
-      const msg = 'برای ارسال پیام آزمایشی، هم توکن ربات و هم شناسه چت (Chat ID) باید ذخیره شده باشند.';
+      const msg =
+        'برای ارسال پیام آزمایشی، هم توکن ربات و هم شناسه چت (Chat ID) باید ذخیره شده باشند.';
       appendLog('test_message', 'failed', null, 1, msg);
       return { ok: false, message: msg };
     }
@@ -371,7 +629,6 @@ export default function App() {
         1,
         'خطای موقت تلگرام (503) — تلاش مجدد #2 در WP-Cron زمان‌بندی شد'
       );
-      // Simulate non-blocking background WP-Cron retry succeeding after 2.5 seconds
       window.setTimeout(() => {
         appendLog(eventKey, 'sent', objectId, 2, 'تحویل موفق در تلاش مجدد WP-Cron');
       }, 2500);
@@ -396,6 +653,7 @@ export default function App() {
 
   const pageHeading = (() => {
     if (activeTab.kind === 'overview') return 'نمای کلی مدیریت فروشگاه';
+    if (activeTab.kind === 'action_center') return 'مرکز اقدامات';
     if (activeTab.kind === 'activity') return 'گزارش رویدادها';
     if (activeTab.kind === 'settings') return 'تنظیمات عمومی و شبیه‌ساز';
     if (activeTab.kind === 'packages') return 'بسته افزونه‌های وردپرس (ZIP)';
@@ -464,6 +722,30 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => navigate({ kind: 'action_center' })}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  activeTab.kind === 'action_center'
+                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="whitespace-nowrap">مرکز اقدامات</span>
+                </span>
+                {issueStats.active > 0 && (
+                  <span
+                    className={`text-xs font-mono tabular-nums font-semibold ${
+                      issueStats.critical > 0 ? 'text-rose-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {issueStats.active}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => navigate({ kind: 'activity' })}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                   activeTab.kind === 'activity'
@@ -503,11 +785,13 @@ export default function App() {
                 const isActive =
                   activeTab.kind === 'module' && activeTab.moduleId === mod.id;
                 const Icon =
-                  mod.id === 'telegram'
-                    ? Send
-                    : mod.id === 'content'
-                      ? Calendar
-                      : MessageSquare;
+                  mod.id === 'catalog_checker'
+                    ? ClipboardCheck
+                    : mod.id === 'telegram'
+                      ? Send
+                      : mod.id === 'content'
+                        ? Calendar
+                        : MessageSquare;
 
                 return (
                   <button
@@ -553,13 +837,13 @@ export default function App() {
 
         <div className="p-4 border-t border-slate-100 text-xs text-slate-400 flex items-center justify-between">
           <span>StorePilot Core</span>
-          <span className="font-mono tabular-nums">v1.0.0</span>
+          <span className="font-mono tabular-nums">v1.1.0</span>
         </div>
       </aside>
 
       {/* Main Content Shell */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Clean 3-Zone Top Bar */}
+        {/* Clean Top Bar */}
         <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -577,7 +861,13 @@ export default function App() {
               <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5 truncate">
                 <span>{coreSettings.storeDisplayName}</span>
                 <span aria-hidden="true">·</span>
-                <span className={coreSettings.wcActive ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                <span
+                  className={
+                    coreSettings.wcActive
+                      ? 'text-emerald-700 font-medium'
+                      : 'text-amber-700 font-medium'
+                  }
+                >
                   {coreSettings.wcActive ? 'ووکامرس متصل است' : 'ووکامرس فعال نیست'}
                 </span>
               </div>
@@ -617,7 +907,7 @@ export default function App() {
               className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-3"
             >
               <p>
-                <strong>ووکامرس شناسایی نشد:</strong> برای اتصال به سفارش‌ها و موجودی انبار، لازم است افزونه WooCommerce نصب و فعال باشد. داشبورد مرکزی بدون خطا در دسترس است.
+                <strong>ووکامرس شناسایی نشد:</strong> برای بررسی محصولات و اتصال به سفارش‌ها، لازم است افزونه WooCommerce نصب و فعال باشد. داشبورد مرکزی و مرکز اقدامات بدون خطا در دسترس هستند.
               </p>
               <button
                 type="button"
@@ -636,8 +926,22 @@ export default function App() {
               modules={modules}
               wcActive={coreSettings.wcActive}
               logs={logs}
+              issues={actionCenter.issues}
+              actionCenterSettings={coreSettings.actionCenter}
               onNavigate={navigate}
               onActivateModule={handleActivateModule}
+            />
+          )}
+
+          {activeTab.kind === 'action_center' && (
+            <ActionCenterView
+              issues={actionCenter.issues}
+              settings={coreSettings.actionCenter}
+              onTransitionStatus={handleTransitionIssueStatus}
+              onBulkTransition={handleBulkTransitionIssues}
+              onEditProduct={handleEditProductFromAnywhere}
+              onRecheckProduct={(pid) => handleRecheckProduct(pid)}
+              onNavigate={navigate}
             />
           )}
 
@@ -664,7 +968,34 @@ export default function App() {
           {activeTab.kind === 'packages' && <PluginPackagesView />}
 
           {activeTab.kind === 'module' && activeModuleRecord && (
-            activeModuleRecord.id === 'telegram' && activeModuleRecord.state === 'active' ? (
+            activeModuleRecord.id === 'catalog_checker' &&
+            activeModuleRecord.state === 'active' ? (
+              <CatalogCheckerView
+                wcActive={coreSettings.wcActive}
+                products={catalogProducts}
+                scanState={scanState}
+                settings={catalogSettings}
+                issues={actionCenter.issues}
+                editingProductId={editingProductId}
+                onStartScan={handleStartScan}
+                onPauseScan={handlePauseScan}
+                onResumeScan={handleResumeScan}
+                onCancelScan={handleCancelScan}
+                onRecheckProduct={(pid) => handleRecheckProduct(pid)}
+                onOpenEditProduct={setEditingProductId}
+                onSaveProductEdits={handleSaveProductEdits}
+                onSaveSettings={(next) => {
+                  setCatalogSettings(next);
+                  showFlash('success', 'تنظیمات بررسی سلامت محصولات با موفقیت ذخیره شد.');
+                }}
+                onResetSettings={() => {
+                  setCatalogSettings(DEFAULT_CATALOG_CHECKER_SETTINGS);
+                  showFlash('success', 'تنظیمات بررسی محصولات به حالت پیش‌فرض بازگردانی شد.');
+                }}
+                onNavigate={navigate}
+              />
+            ) : activeModuleRecord.id === 'telegram' &&
+              activeModuleRecord.state === 'active' ? (
               <TelegramModuleView
                 storeName={coreSettings.storeDisplayName}
                 wcActive={coreSettings.wcActive}

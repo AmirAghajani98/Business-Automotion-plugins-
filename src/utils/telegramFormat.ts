@@ -56,6 +56,7 @@ export const EVENT_LABELS: Record<string, string> = {
   out_of_stock: 'اتمام موجودی محصول',
   test_message: 'ارسال پیام آزمایشی',
   test_connection: 'بررسی اتصال تلگرام',
+  catalog_scan_completed: 'تکمیل بررسی سلامت محصولات',
 };
 
 export function maskBotToken(token: string): string {

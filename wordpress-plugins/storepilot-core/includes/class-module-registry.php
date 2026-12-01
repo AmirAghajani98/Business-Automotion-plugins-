@@ -33,7 +33,7 @@ final class Module_Registry {
 	 */
 	public function get_catalog(): array {
 		$catalog = array(
-			'telegram'     => array(
+			'telegram'        => array(
 				'id'               => 'telegram',
 				'name'             => __( 'اتوماسیون تلگرام فروشگاه', 'storepilot-core' ),
 				'nav_label'        => __( 'اتصال به تلگرام', 'storepilot-core' ),
@@ -42,6 +42,20 @@ final class Module_Registry {
 				'plugin_slug'      => 'storepilot-telegram',
 				'icon'             => 'send',
 				'min_core_version' => '1.0.0',
+				'capability'       => 'manage_options',
+				'is_coming_soon'   => false,
+				'requires_wc'      => true,
+				'phase'            => 1,
+			),
+			'catalog_checker' => array(
+				'id'               => 'catalog_checker',
+				'name'             => __( 'بررسی سلامت محصولات', 'storepilot-core' ),
+				'nav_label'        => __( 'بررسی سلامت محصولات', 'storepilot-core' ),
+				'description'      => __( 'محصولات دارای تصویر ناقص، قیمت نامعتبر، موجودی ناسازگار یا کد کالای تکراری را شناسایی و گزارش کنید.', 'storepilot-core' ),
+				'plugin_file'      => 'storepilot-catalog-checker/storepilot-catalog-checker.php',
+				'plugin_slug'      => 'storepilot-catalog-checker',
+				'icon'             => 'clipboard-check',
+				'min_core_version' => '1.1.0',
 				'capability'       => 'manage_options',
 				'is_coming_soon'   => false,
 				'requires_wc'      => true,

@@ -67,6 +67,54 @@ $system_info = $core->get_system_info();
 				<span><?php esc_html_e( 'نمایش هشدار نبود ووکامرس در صفحه افزونه‌های وردپرس', 'storepilot-core' ); ?></span>
 			</label>
 
+			<hr style="border:none;border-top:1px solid #f1f5f9;margin:8px 0;" />
+
+			<h3 style="margin:0;font-size:15px;"><?php esc_html_e( 'تنظیمات مرکز اقدامات (Action Center)', 'storepilot-core' ); ?></h3>
+
+			<label class="sp-checkbox">
+				<input type="checkbox" name="ac_enabled" value="1" <?php checked( ! empty( $settings['ac_enabled'] ) ); ?> />
+				<span><?php esc_html_e( 'فعال‌سازی دریافت و ثبت مشکلات در مرکز اقدامات', 'storepilot-core' ); ?></span>
+			</label>
+
+			<div class="sp-form-row">
+				<div class="sp-field">
+					<label for="sp_ac_default_sort"><?php esc_html_e( 'مرتب‌سازی پیش‌فرض مشکلات', 'storepilot-core' ); ?></label>
+					<select id="sp_ac_default_sort" name="ac_default_sort">
+						<option value="priority" <?php selected( (string) $settings['ac_default_sort'], 'priority' ); ?>><?php esc_html_e( 'اولویت', 'storepilot-core' ); ?></option>
+						<option value="newest" <?php selected( (string) $settings['ac_default_sort'], 'newest' ); ?>><?php esc_html_e( 'جدیدترین', 'storepilot-core' ); ?></option>
+						<option value="oldest" <?php selected( (string) $settings['ac_default_sort'], 'oldest' ); ?>><?php esc_html_e( 'قدیمی‌ترین', 'storepilot-core' ); ?></option>
+					</select>
+				</div>
+				<div class="sp-field">
+					<label for="sp_ac_retention_days"><?php esc_html_e( 'مدت نگهداری سابقه (روز)', 'storepilot-core' ); ?></label>
+					<input type="number" id="sp_ac_retention_days" name="ac_retention_days" min="7" max="365" value="<?php echo esc_attr( (string) $settings['ac_retention_days'] ); ?>" />
+				</div>
+			</div>
+
+			<div class="sp-field">
+				<label><?php esc_html_e( 'سطوح شدت فعال برای ثبت در مرکز اقدامات', 'storepilot-core' ); ?></label>
+				<div style="display:flex;gap:16px;flex-wrap:wrap;">
+					<label class="sp-checkbox"><input type="checkbox" name="ac_enabled_severities[critical]" value="1" <?php checked( ! empty( $settings['ac_enabled_severities']['critical'] ) ); ?> /><span><?php esc_html_e( 'بحرانی', 'storepilot-core' ); ?></span></label>
+					<label class="sp-checkbox"><input type="checkbox" name="ac_enabled_severities[warning]" value="1" <?php checked( ! empty( $settings['ac_enabled_severities']['warning'] ) ); ?> /><span><?php esc_html_e( 'هشدار', 'storepilot-core' ); ?></span></label>
+					<label class="sp-checkbox"><input type="checkbox" name="ac_enabled_severities[info]" value="1" <?php checked( ! empty( $settings['ac_enabled_severities']['info'] ) ); ?> /><span><?php esc_html_e( 'اطلاع‌رسانی', 'storepilot-core' ); ?></span></label>
+				</div>
+			</div>
+
+			<div class="sp-form-row" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+				<div class="sp-field">
+					<label for="sp_w_crit"><?php esc_html_e( 'وزن بحرانی', 'storepilot-core' ); ?></label>
+					<input type="number" id="sp_w_crit" name="ac_weight_critical" min="1" max="50" value="<?php echo esc_attr( (string) $settings['ac_weight_critical'] ); ?>" />
+				</div>
+				<div class="sp-field">
+					<label for="sp_w_warn"><?php esc_html_e( 'وزن هشدار', 'storepilot-core' ); ?></label>
+					<input type="number" id="sp_w_warn" name="ac_weight_warning" min="1" max="50" value="<?php echo esc_attr( (string) $settings['ac_weight_warning'] ); ?>" />
+				</div>
+				<div class="sp-field">
+					<label for="sp_w_info"><?php esc_html_e( 'وزن اطلاع‌رسانی', 'storepilot-core' ); ?></label>
+					<input type="number" id="sp_w_info" name="ac_weight_info" min="0" max="50" value="<?php echo esc_attr( (string) $settings['ac_weight_info'] ); ?>" />
+				</div>
+			</div>
+
 			<div class="sp-form-actions">
 				<button type="submit" class="sp-btn sp-btn-primary">
 					<?php esc_html_e( 'ذخیره تنظیمات عمومی', 'storepilot-core' ); ?>
@@ -103,6 +151,10 @@ $system_info = $core->get_system_info();
 			<div class="sp-info-item">
 				<dt><?php esc_html_e( 'جدول اختصاصی گزارش‌ها', 'storepilot-core' ); ?></dt>
 				<dd><?php echo esc_html( $system_info['log_table'] ); ?></dd>
+			</div>
+			<div class="sp-info-item">
+				<dt><?php esc_html_e( 'جداول مرکز اقدامات', 'storepilot-core' ); ?></dt>
+				<dd><?php echo esc_html( $system_info['issues_tables'] ?? '' ); ?></dd>
 			</div>
 			<div class="sp-info-item">
 				<dt><?php esc_html_e( 'زمان‌بند وردپرس (WP-Cron)', 'storepilot-core' ); ?></dt>

@@ -31,6 +31,15 @@ export function GlobalSettingsView({
   const [logRetentionDays, setLogRetentionDays] = useState(coreSettings.logRetentionDays);
   const [logMaxRows, setLogMaxRows] = useState(coreSettings.logMaxRows);
   const [showWcNotice, setShowWcNotice] = useState(coreSettings.showWcNotice);
+
+  const [acEnabled, setAcEnabled] = useState(coreSettings.actionCenter.enabled);
+  const [weightCritical, setWeightCritical] = useState(coreSettings.actionCenter.healthWeightCritical);
+  const [weightWarning, setWeightWarning] = useState(coreSettings.actionCenter.healthWeightWarning);
+  const [weightInfo, setWeightInfo] = useState(coreSettings.actionCenter.healthWeightInfo);
+  const [retentionResolvedDays, setRetentionResolvedDays] = useState(
+    coreSettings.actionCenter.retentionResolvedDays
+  );
+
   const [savedFeedback, setSavedFeedback] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -41,6 +50,13 @@ export function GlobalSettingsView({
       logRetentionDays: Math.max(7, Math.min(365, Number(logRetentionDays) || 30)),
       logMaxRows: Math.max(100, Math.min(5000, Number(logMaxRows) || 1000)),
       showWcNotice,
+      actionCenter: {
+        enabled: acEnabled,
+        healthWeightCritical: Math.max(1, Math.min(50, Number(weightCritical) || 10)),
+        healthWeightWarning: Math.max(1, Math.min(30, Number(weightWarning) || 4)),
+        healthWeightInfo: Math.max(0, Math.min(10, Number(weightInfo) || 1)),
+        retentionResolvedDays: Math.max(7, Math.min(365, Number(retentionResolvedDays) || 90)),
+      },
     });
     setSavedFeedback(true);
     window.setTimeout(() => setSavedFeedback(false), 3000);
@@ -49,22 +65,22 @@ export function GlobalSettingsView({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Global Platform Settings */}
+        {/* Global Platform & Action Center Settings */}
         <section className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">تنظیمات عمومی پلتفرم</h2>
+            <h2 className="text-lg font-bold text-slate-900">تنظیمات عمومی پلتفرم و مرکز اقدامات</h2>
             <p className="text-sm text-slate-500 mt-1">
-              تنظیمات مشترک StorePilot Core؛ تنظیمات اختصاصی تلگرام کاملاً جدا و داخل ماژول تلگرام نگهداری می‌شوند.
+              تنظیمات مشترک StorePilot Core و وزن‌دهی امتیاز سلامت فروشگاه در مرکز اقدامات؛ تنظیمات هر ماژول مستقل داخل همان ماژول نگهداری می‌شود.
             </p>
           </div>
 
           {savedFeedback && (
             <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
-              تنظیمات عمومی با موفقیت ذخیره شد.
+              تنظیمات عمومی و مرکز اقدامات با موفقیت ذخیره شد.
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-1.5">
               <label htmlFor="core-store-name" className="text-sm font-semibold text-slate-800">
                 نام نمایشی فروشگاه در داشبورد و پیام‌ها
@@ -81,7 +97,7 @@ export function GlobalSettingsView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label htmlFor="core-retention" className="text-sm font-semibold text-slate-800">
-                  مدت نگهداری گزارش‌ها (روز)
+                  مدت نگهداری گزارش رویدادها (روز)
                 </label>
                 <input
                   id="core-retention"
@@ -110,7 +126,7 @@ export function GlobalSettingsView({
               </div>
             </div>
 
-            <label className="flex items-center gap-2.5 cursor-pointer pt-1">
+            <label className="flex items-center gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={showWcNotice}
@@ -122,12 +138,96 @@ export function GlobalSettingsView({
               </span>
             </label>
 
+            {/* Native Action Center Settings */}
+            <div className="pt-5 border-t border-slate-200 space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">تنظیمات مرکز اقدامات (Action Center)</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  کنترل دریافت رویداد از ماژول‌ها و وزن هر سطح اهمیت در محاسبه امتیاز سلامت فروشگاه (۰ تا ۱۰۰).
+                </p>
+              </div>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={acEnabled}
+                  onChange={(e) => setAcEnabled(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span className="text-sm text-slate-700">
+                  ثبت خودکار رویدادهای جدید در مرکز اقدامات فعال باشد
+                </span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="ac-w-crit" className="text-xs font-semibold text-slate-800">
+                    وزن کسر امتیاز «فوری»
+                  </label>
+                  <input
+                    id="ac-w-crit"
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={weightCritical}
+                    onChange={(e) => setWeightCritical(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums-ltr bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-600"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="ac-w-warn" className="text-xs font-semibold text-slate-800">
+                    وزن کسر امتیاز «نیازمند بررسی»
+                  </label>
+                  <input
+                    id="ac-w-warn"
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={weightWarning}
+                    onChange={(e) => setWeightWarning(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums-ltr bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-600"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="ac-w-info" className="text-xs font-semibold text-slate-800">
+                    وزن کسر امتیاز «اطلاع‌رسانی»
+                  </label>
+                  <input
+                    id="ac-w-info"
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={weightInfo}
+                    onChange={(e) => setWeightInfo(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums-ltr bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-600"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 max-w-xs">
+                <label htmlFor="ac-retention" className="text-xs font-semibold text-slate-800">
+                  مدت نگهداری سوابق موارد حل‌شده (روز)
+                </label>
+                <input
+                  id="ac-retention"
+                  type="number"
+                  min={7}
+                  max={365}
+                  value={retentionResolvedDays}
+                  onChange={(e) => setRetentionResolvedDays(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums-ltr bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-600"
+                />
+              </div>
+            </div>
+
             <div className="pt-2">
               <button
                 type="submit"
                 className="px-5 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors cursor-pointer"
               >
-                ذخیره تنظیمات عمومی
+                ذخیره تنظیمات عمومی و مرکز اقدامات
               </button>
             </div>
           </form>
@@ -137,12 +237,12 @@ export function GlobalSettingsView({
         <section className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">اطلاعات فنی سیستم</h2>
-            <p className="text-xs text-slate-500 mt-1">وضعیت سازگاری محیط وردپرس و ووکامرس</p>
+            <p className="text-xs text-slate-500 mt-1">وضعیت سازگاری محیط وردپرس، جداول دیتابیس و ووکامرس</p>
           </div>
 
           <dl className="divide-y divide-slate-100 text-sm">
             {[
-              { label: 'نسخه هسته StorePilot', value: '1.0.0', mono: true },
+              { label: 'نسخه هسته StorePilot', value: '1.1.0', mono: true },
               { label: 'نسخه وردپرس هدف', value: '6.2+ / 6.7', mono: true },
               { label: 'نسخه PHP هدف', value: '7.4+ / 8.2', mono: true },
               {
@@ -157,9 +257,11 @@ export function GlobalSettingsView({
                     : 'حالت کلاسیک (سازگار)'
                   : 'نامشخص',
               },
+              { label: 'جدول مشکلات مرکز اقدامات', value: 'wp_storepilot_issues', mono: true },
+              { label: 'جدول تاریخچه تغییرات', value: 'wp_storepilot_issue_logs', mono: true },
               { label: 'جدول گزارش رویدادها', value: 'wp_storepilot_activity_log', mono: true },
-              { label: 'صف تلاش مجدد', value: 'WP-Cron (حداکثر ۳ تلاش)' },
-              { label: 'رمزنگاری توکن ربات', value: 'AES-256-GCM + wp-config' },
+              { label: 'صف اسکن پس‌زمینه کاتالوگ', value: 'Action Scheduler + WP-Cron' },
+              { label: 'رمزنگاری توکن تلگرام', value: 'AES-256-GCM + wp-config' },
             ].map((row) => (
               <div key={row.label} className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-slate-500 text-xs">{row.label}</dt>
@@ -182,7 +284,7 @@ export function GlobalSettingsView({
           <div>
             <h2 className="text-lg font-bold text-slate-900">شبیه‌ساز چرخه حیات افزونه‌ها و ووکامرس</h2>
             <p className="text-sm text-slate-500 mt-1">
-              وضعیت نصب و فعال‌سازی هر افزونه یا ووکامرس را تغییر دهید تا واکنش واقعی هسته StorePilot Core را در داشبورد ببینید.
+              وضعیت نصب و فعال‌سازی هر افزونه یا ووکامرس را تغییر دهید تا استقلال ماژول‌ها و واکنش هسته StorePilot Core را ببینید.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">

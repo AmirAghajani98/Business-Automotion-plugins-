@@ -31,11 +31,22 @@ final class Settings {
 	 */
 	public static function defaults(): array {
 		return array(
-			'store_display_name'  => '',
-			'log_retention_days'  => 30,
-			'log_max_rows'        => 1000,
-			'show_wc_notice'      => true,
-			'compact_activity'    => false,
+			'store_display_name'    => '',
+			'log_retention_days'    => 30,
+			'log_max_rows'          => 1000,
+			'show_wc_notice'        => true,
+			'compact_activity'      => false,
+			'ac_enabled'            => true,
+			'ac_enabled_severities' => array(
+				'critical' => true,
+				'warning'  => true,
+				'info'     => true,
+			),
+			'ac_default_sort'       => 'priority',
+			'ac_retention_days'     => 90,
+			'ac_weight_critical'    => 10,
+			'ac_weight_warning'     => 4,
+			'ac_weight_info'        => 1,
 		);
 	}
 
@@ -58,7 +69,12 @@ final class Settings {
 		if ( ! is_array( $saved ) ) {
 			$saved = array();
 		}
-		return wp_parse_args( $saved, self::defaults() );
+		$merged                          = wp_parse_args( $saved, self::defaults() );
+		$merged['ac_enabled_severities'] = wp_parse_args(
+			is_array( $merged['ac_enabled_severities'] ?? null ) ? $merged['ac_enabled_severities'] : array(),
+			self::defaults()['ac_enabled_severities']
+		);
+		return $merged;
 	}
 
 	/**
@@ -107,15 +123,38 @@ final class Settings {
 		$show_wc_notice = ! empty( $_POST['show_wc_notice'] );
 		$compact        = ! empty( $_POST['compact_activity'] );
 
+		$ac_enabled     = ! empty( $_POST['ac_enabled'] );
+		$raw_sev        = isset( $_POST['ac_enabled_severities'] ) && is_array( $_POST['ac_enabled_severities'] ) ? $_POST['ac_enabled_severities'] : array();
+		$ac_default_sort = isset( $_POST['ac_default_sort'] ) ? sanitize_key( wp_unslash( $_POST['ac_default_sort'] ) ) : 'priority';
+		if ( ! in_array( $ac_default_sort, array( 'priority', 'newest', 'oldest' ), true ) ) {
+			$ac_default_sort = 'priority';
+		}
+
+		$ac_retention = max( 7, min( 365, absint( $_POST['ac_retention_days'] ?? 90 ) ) );
+		$w_critical   = max( 1, min( 50, absint( $_POST['ac_weight_critical'] ?? 10 ) ) );
+		$w_warning    = max( 1, min( 50, absint( $_POST['ac_weight_warning'] ?? 4 ) ) );
+		$w_info       = max( 0, min( 50, absint( $_POST['ac_weight_info'] ?? 1 ) ) );
+
 		$retention_days = max( 7, min( 365, $retention_days ) );
 		$max_rows       = max( 100, min( 5000, $max_rows ) );
 
 		$updated = array(
-			'store_display_name' => mb_substr( $store_name, 0, 100 ),
-			'log_retention_days' => $retention_days,
-			'log_max_rows'       => $max_rows,
-			'show_wc_notice'     => $show_wc_notice,
-			'compact_activity'   => $compact,
+			'store_display_name'    => mb_substr( $store_name, 0, 100 ),
+			'log_retention_days'    => $retention_days,
+			'log_max_rows'          => $max_rows,
+			'show_wc_notice'        => $show_wc_notice,
+			'compact_activity'      => $compact,
+			'ac_enabled'            => $ac_enabled,
+			'ac_enabled_severities' => array(
+				'critical' => ! empty( $raw_sev['critical'] ),
+				'warning'  => ! empty( $raw_sev['warning'] ),
+				'info'     => ! empty( $raw_sev['info'] ),
+			),
+			'ac_default_sort'       => $ac_default_sort,
+			'ac_retention_days'     => $ac_retention,
+			'ac_weight_critical'    => $w_critical,
+			'ac_weight_warning'     => $w_warning,
+			'ac_weight_info'        => $w_info,
 		);
 
 		update_option( self::OPTION_NAME, $updated, 'no' );
@@ -124,7 +163,7 @@ final class Settings {
 			'storepilot_admin_flash_' . get_current_user_id(),
 			array(
 				'type'    => 'success',
-				'message' => __( 'تنظیمات عمومی با موفقیت ذخیره شد.', 'storepilot-core' ),
+				'message' => __( 'تنظیمات عمومی و مرکز اقدامات با موفقیت ذخیره شد.', 'storepilot-core' ),
 			),
 			60
 		);

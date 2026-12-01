@@ -81,8 +81,8 @@ final class Dashboard {
 
 	public function get_current_tab(): string {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'overview';
-		$allowed = array( 'overview', 'activity', 'settings', 'module' );
+		$tab     = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'overview';
+		$allowed = array( 'overview', 'action_center', 'activity', 'settings', 'module' );
 		return in_array( $tab, $allowed, true ) ? $tab : 'overview';
 	}
 
@@ -108,6 +108,7 @@ final class Dashboard {
 		$flash_notice   = Admin_Notices::pop_flash_notice();
 		$base_url       = admin_url( 'admin.php?page=' . self::MENU_SLUG );
 		$core           = $this->core;
+		$ac_stats       = $this->core->action_center()->get_repository()->get_overview_stats();
 
 		?>
 		<div class="wrap sp-app" dir="rtl">
@@ -122,13 +123,19 @@ final class Dashboard {
 						<div class="sp-nav-group">
 							<p class="sp-nav-heading"><?php esc_html_e( 'مدیریت فروشگاه', 'storepilot-core' ); ?></p>
 							<a class="sp-nav-link <?php echo 'overview' === $tab ? 'is-active' : ''; ?>" href="<?php echo esc_url( $base_url ); ?>">
-								<?php esc_html_e( 'نمای کلی', 'storepilot-core' ); ?>
+								<span><?php esc_html_e( 'نمای کلی', 'storepilot-core' ); ?></span>
+							</a>
+							<a class="sp-nav-link <?php echo 'action_center' === $tab ? 'is-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'action_center', $base_url ) ); ?>">
+								<span><?php esc_html_e( 'مرکز اقدامات', 'storepilot-core' ); ?></span>
+								<?php if ( ! empty( $ac_stats['open_total'] ) ) : ?>
+									<span class="sp-nav-meta sp-num"><?php echo esc_html( (string) $ac_stats['open_total'] ); ?></span>
+								<?php endif; ?>
 							</a>
 							<a class="sp-nav-link <?php echo 'activity' === $tab ? 'is-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'activity', $base_url ) ); ?>">
-								<?php esc_html_e( 'گزارش رویدادها', 'storepilot-core' ); ?>
+								<span><?php esc_html_e( 'گزارش رویدادها', 'storepilot-core' ); ?></span>
 							</a>
 							<a class="sp-nav-link <?php echo 'settings' === $tab ? 'is-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $base_url ) ); ?>">
-								<?php esc_html_e( 'تنظیمات عمومی', 'storepilot-core' ); ?>
+								<span><?php esc_html_e( 'تنظیمات عمومی', 'storepilot-core' ); ?></span>
 							</a>
 						</div>
 
@@ -174,8 +181,8 @@ final class Dashboard {
 							</div>
 						</div>
 						<div class="sp-topbar-actions">
-							<a class="sp-btn sp-btn-secondary" href="<?php echo esc_url( add_query_arg( 'tab', 'settings', $base_url ) ); ?>">
-								<?php esc_html_e( 'تنظیمات عمومی', 'storepilot-core' ); ?>
+							<a class="sp-btn sp-btn-secondary" href="<?php echo esc_url( add_query_arg( 'tab', 'action_center', $base_url ) ); ?>">
+								<?php esc_html_e( 'مرکز اقدامات', 'storepilot-core' ); ?>
 							</a>
 						</div>
 					</header>
@@ -197,7 +204,9 @@ final class Dashboard {
 						<?php endif; ?>
 
 						<?php
-						if ( 'activity' === $tab ) {
+						if ( 'action_center' === $tab ) {
+							require STOREPILOT_CORE_DIR . 'admin/pages/action-center.php';
+						} elseif ( 'activity' === $tab ) {
 							require STOREPILOT_CORE_DIR . 'admin/pages/activity.php';
 						} elseif ( 'settings' === $tab ) {
 							require STOREPILOT_CORE_DIR . 'admin/pages/settings.php';

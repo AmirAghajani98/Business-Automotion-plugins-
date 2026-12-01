@@ -28,6 +28,7 @@ final class Core {
 	private Settings $settings;
 	private Admin_Notices $admin_notices;
 	private Dashboard $dashboard;
+	private ActionCenter\Action_Center $action_center;
 	private bool $initialized = false;
 
 	private function __construct() {
@@ -37,6 +38,7 @@ final class Core {
 		$this->module_manager = new Module_Manager( $this->registry );
 		$this->admin_notices  = new Admin_Notices( $this );
 		$this->dashboard      = new Dashboard( $this );
+		$this->action_center  = new ActionCenter\Action_Center( $this );
 	}
 
 	public static function instance(): self {
@@ -60,6 +62,7 @@ final class Core {
 		$this->module_manager->register_hooks();
 		$this->admin_notices->register_hooks();
 		$this->dashboard->register_hooks();
+		$this->action_center->register_hooks();
 
 		// Trigger module registration once all plugins are loaded.
 		add_action( 'init', array( $this, 'discover_modules' ), 5 );
@@ -101,6 +104,10 @@ final class Core {
 
 	public function get_dashboard(): Dashboard {
 		return $this->dashboard;
+	}
+
+	public function action_center(): ActionCenter\Action_Center {
+		return $this->action_center;
 	}
 
 	/**
@@ -145,6 +152,9 @@ final class Core {
 				: __( 'نامشخص', 'storepilot-core' ),
 			'log_table'       => Activity_Log::table_exists()
 				? __( 'آماده و فعال', 'storepilot-core' )
+				: __( 'نیاز به ایجاد مجدد', 'storepilot-core' ),
+			'issues_tables'   => ActionCenter\Issue_Repository::tables_exist()
+				? __( 'آماده و فعال (نسخه ۱.۱.۰)', 'storepilot-core' )
 				: __( 'نیاز به ایجاد مجدد', 'storepilot-core' ),
 			'wp_cron'         => ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON )
 				? __( 'کران داخلی غیرفعال (نیاز به کران سرور)', 'storepilot-core' )
